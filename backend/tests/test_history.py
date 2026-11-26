@@ -185,3 +185,107 @@ async def test_admin_key_protection_for_history_deletion():
     finally:
         settings.ADMIN_SECRET_KEY = None
 
+
+@pytest.mark.asyncio
+async def test_post_game_ai_analysis_in_replay():
+    """Verify Post-Game AI Analysis evaluates recorded turns, detects suboptimal moves vs best moves,
+    provides Thai/English coaching tips, and computes player accuracy & key moments."""
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as db_session:
+        room = GameRoom(
+            id="game-ai-analysis-test", game_pin="777888", host_player_id="p1",
+            game_mode="CLASSIC", starting_hp=100, max_players=2, status="FINISHED",
+        )
+        game = Game(
+            id="game-ai-analysis-test", status="FINISHED", current_player_id="p1",
+            turn_number=3, starting_hp=100, tile_bag=[], board_state={},
+        )
+        p1 = GamePlayer(
+            id="p1", game_id=game.id, display_name="Alice",
+            hp=100, max_hp=100, score=16, turn_order=0, connection_status="ONLINE", session_token="tok_p1",
+        )
+        p2 = GamePlayer(
+            id="p2", game_id=game.id, display_name="Bob",
+            hp=100, max_hp=100, score=12, turn_order=1, connection_status="ONLINE", session_token="tok_p2",
+        )
+        # Turn 1: Alice has rack Q,U,I,E,T,A,T (can make QUIET for higher score, but plays AT for 2 pts)
+        t1_rack = [
+            {"id": "1", "letter": "Q", "value": 10},
+            {"id": "2", "letter": "U", "value": 1},
+            {"id": "3", "letter": "I", "value": 1},
+            {"id": "4", "letter": "E", "value": 1},
+            {"id": "5", "letter": "T", "value": 1},
+            {"id": "6", "letter": "A", "value": 1},
+            {"id": "7", "letter": "S", "value": 1},
+        ]
+        m1 = Move(
+            id="move-ai-1", game_id=game.id, player_id="p1", turn_number=1,
+            move_type="PLACE",
+            placed_tiles=[
+                {"row": 7, "col": 7, "letter": "A", "value": 1},
+                {"row": 7, "col": 8, "letter": "T", "value": 1},
+            ],
+            words_formed=[{"word": "AT", "score": 2}],
+            score_earned=2,
+            rack_before=t1_rack,
+        )
+        # Turn 2: Bob passes while holding playable tiles C,A,T,D,O,G,S
+        t2_rack = [
+            {"id": "8", "letter": "C", "value": 3},
+            {"id": "9", "letter": "A", "value": 1},
+            {"id": "10", "letter": "T", "value": 1},
+            {"id": "11", "letter": "D", "value": 2},
+            {"id": "12", "letter": "O", "value": 1},
+            {"id": "13", "letter": "G", "value": 2},
+            {"id": "14", "letter": "S", "value": 1},
+        ]
+        m2 = Move(
+            id="move-ai-2", game_id=game.id, player_id="p2", turn_number=2,
+            move_type="PASS",
+            placed_tiles=[],
+            words_formed=[],
+            score_earned=0,
+            rack_before=t2_rack,
+        )
+        db_session.add_all([room, game, p1, p2, m1, m2])
+        await db_session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.get("/api/history/game-ai-analysis-test")
+        assert res.status_code == 200
+        payload = res.json()
+        assert payload["success"] is True
+
+        # Top-level analysis summary
+        assert "analysis" in payload
+        summary = payload["analysis"]
+        player_ids = [p["player_id"] for p in summary["players"]]
+        assert "p1" in player_ids
+        assert "p2" in player_ids
+        assert len(summary["key_moments"]) >= 1
+
+        moves = payload["moves"]
+        assert len(moves) == 2
+
+        # Turn 1 analysis: Alice played AT (2 pts), solver finds a much stronger word (e.g. QUIETS/QUIET)
+        a1 = moves[0]["analysis"]
+        assert a1 is not None
+        assert a1["actual_score"] == 2
+        assert a1["best_score"] > 2
+        assert a1["missed_points"] == a1["best_score"] - 2
+        assert a1["classification"] in ("INACCURACY", "MISTAKE", "BLUNDER")
+        assert "เทิร์นที่ 1" in a1["coach_tip_th"]
+        assert "Turn 1" in a1["coach_tip_en"]
+        assert len(a1["best_tiles"]) >= 2
+
+        # Turn 2 analysis: Bob passed when playable words existed on the board
+        a2 = moves[1]["analysis"]
+        assert a2 is not None
+        assert a2["actual_score"] == 0
+        assert a2["best_score"] > 0
+        assert a2["missed_points"] > 0
+        assert "ข้ามเทิร์น" in a2["coach_tip_th"]
+
+

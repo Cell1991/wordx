@@ -245,6 +245,28 @@ async def get_match_replay(
             "created_at": m.created_at.isoformat() if m.created_at else None,
         })
 
+    players_out = [
+        {
+            "id": p.id,
+            "display_name": p.display_name,
+            "score": p.score,
+            "hp": p.hp,
+            "max_hp": p.max_hp,
+            "is_bot": p.is_bot,
+            "bot_difficulty": p.bot_difficulty,
+            "turn_order": p.turn_order,
+            "is_winner": (p.id == game.winner_id),
+        }
+        for p in players
+    ]
+
+    from app.game.analysis import analyze_match_replay
+    analysis_summary = analyze_match_replay(
+        game_id=game.id,
+        players=players_out,
+        replay_moves=replay_moves,
+    )
+
     return {
         "success": True,
         "game_id": game.id,
@@ -256,23 +278,11 @@ async def get_match_replay(
         "created_at": game.created_at.isoformat() if game.created_at else None,
         "started_at": room.started_at.isoformat() if room and room.started_at else (game.created_at.isoformat() if game.created_at else None),
         "finished_at": room.finished_at.isoformat() if room and room.finished_at else (game.updated_at.isoformat() if game.updated_at else None),
-        "players": [
-            {
-                "id": p.id,
-                "display_name": p.display_name,
-                "score": p.score,
-                "hp": p.hp,
-                "max_hp": p.max_hp,
-                "is_bot": p.is_bot,
-                "bot_difficulty": p.bot_difficulty,
-                "turn_order": p.turn_order,
-                "is_winner": (p.id == game.winner_id),
-            }
-            for p in players
-        ],
+        "players": players_out,
         "moves": replay_moves,
         "total_moves": len(replay_moves),
         "final_board": game.board_state or {},
+        "analysis": analysis_summary,
     }
 
 

@@ -98,13 +98,14 @@ def find_hint_suggestions(
     if not rack_letters:
         return []
 
-    rack_counts = Counter(rack_letters)
-    blanks = rack_counts.get("?", 0) + rack_counts.get("*", 0) + rack_counts.get("BLANK", 0)
+    rack_counts = Counter(ch for ch in rack_letters if ch not in ("?", "*", "BLANK"))
+    blanks = sum(1 for ch in rack_letters if ch in ("?", "*", "BLANK"))
 
     is_board_empty = len(board_cells) == 0 or is_first_move
     candidates: list[dict[str, Any]] = []
     seen_signatures: set[str] = set()
-    search_cap = max(35, max_suggestions * 4)
+    search_cap = max(90, max_suggestions * 20)
+    per_dir_cap = max(12, max_suggestions * 4)
 
     # Normalize board cells ensuring value is present
     normalized_board: dict[str, dict[str, Any]] = {}
@@ -124,6 +125,19 @@ def find_hint_suggestions(
 
     def get_tile_val(letter: str) -> int:
         return rack_val_map.get(letter, DEFAULT_LETTER_VALUES.get(letter, 1))
+
+    def build_placed_tiles(coords_and_letters: list[tuple[int, int, str]]) -> list[dict[str, Any]]:
+        used_counts: dict[str, int] = {}
+        placed_list: list[dict[str, Any]] = []
+        for r_pos, c_pos, ch in coords_and_letters:
+            used = used_counts.get(ch, 0)
+            if used < rack_counts.get(ch, 0):
+                used_counts[ch] = used + 1
+                val = get_tile_val(ch)
+            else:
+                val = 0
+            placed_list.append({"row": r_pos, "col": c_pos, "letter": ch, "value": val})
+        return placed_list
 
     # Helper: Check if a word can be formed with rack given a pattern of fixed board letters
     def match_word_to_pattern(word: str, fixed: dict[int, str]) -> bool:
@@ -147,7 +161,7 @@ def find_hint_suggestions(
     if is_board_empty:
         center_r, center_c = Board.CENTER[0], Board.CENTER[1]
         rack_len = len(rack_letters)
-        for w_len in range(2, rack_len + 1):
+        for w_len in range(min(rack_len, 7), 1, -1):
             if len(candidates) >= search_cap:
                 break
             words_for_len = dictionary_service.get_words_of_length(w_len)
@@ -160,10 +174,10 @@ def find_hint_suggestions(
                 # Try placing across covering center
                 for offset in range(w_len):
                     start_c = center_c - offset
-                    placed = [
-                        {"row": center_r, "col": start_c + i, "letter": word[i], "value": get_tile_val(word[i])}
+                    placed = build_placed_tiles([
+                        (center_r, start_c + i, word[i])
                         for i in range(w_len)
-                    ]
+                    ])
                     valid, _, _, score, _ = RuleEngine.validate_move(normalized_board, placed, is_first_move=True)
                     if valid:
                         sig = f"A:{center_r}:{start_c}:{word}"
@@ -180,10 +194,10 @@ def find_hint_suggestions(
                 # Try placing down covering center
                 for offset in range(w_len):
                     start_r = center_r - offset
-                    placed = [
-                        {"row": start_r + i, "col": center_c, "letter": word[i], "value": get_tile_val(word[i])}
+                    placed = build_placed_tiles([
+                        (start_r + i, center_c, word[i])
                         for i in range(w_len)
-                    ]
+                    ])
                     valid, _, _, score, _ = RuleEngine.validate_move(normalized_board, placed, is_first_move=True)
                     if valid:
                         sig = f"D:{start_r}:{center_c}:{word}"
@@ -254,13 +268,16 @@ def find_hint_suggestions(
             # 1. Test horizontal spans covering (r, c)
             left_limit = max(0, c - len(rack_letters))
             right_limit = min(Board.COLS, c + len(rack_letters) + 1)
+            across_found = 0
 
             for start_c in range(left_limit, c + 1):
-                if len(candidates) >= search_cap:
+                if across_found >= per_dir_cap or len(candidates) >= search_cap:
                     break
-                for end_c in range(c + 1, right_limit + 1):
+                for end_c in range(right_limit, c, -1):
+                    if across_found >= per_dir_cap or len(candidates) >= search_cap:
+                        break
                     span_len = end_c - start_c
-                    if span_len < 2:
+                    if span_len < 2 or span_len > 15:
                         continue
 
                     # Word boundary checks
@@ -303,11 +320,11 @@ def find_hint_suggestions(
                             continue
 
                         if match_word_to_pattern(word, fixed_letters):
-                            placed = [
-                                {"row": r, "col": start_c + i, "letter": word[i], "value": get_tile_val(word[i])}
+                            placed = build_placed_tiles([
+                                (r, start_c + i, word[i])
                                 for i in range(span_len)
                                 if i not in fixed_letters
-                            ]
+                            ])
                             valid, _, _, score, _ = RuleEngine.validate_move(normalized_board, placed, is_first_move=False)
                             if valid:
                                 sig = f"A:{r}:{start_c}:{word}"
@@ -320,17 +337,21 @@ def find_hint_suggestions(
                                         "tiles": placed,
                                         "bingo_bonus": 50 if len(placed) >= 7 else 0,
                                     })
-                                    if len(candidates) >= search_cap:
+                                    across_found += 1
+                                    if across_found >= per_dir_cap or len(candidates) >= search_cap:
                                         break
 
             # 2. Test vertical spans covering (r, c)
             top_limit = max(0, r - len(rack_letters))
             bottom_limit = min(Board.ROWS, r + len(rack_letters) + 1)
+            down_found = 0
 
             for start_r in range(top_limit, r + 1):
-                if len(candidates) >= search_cap:
+                if down_found >= per_dir_cap or len(candidates) >= search_cap:
                     break
-                for end_r in range(r + 1, bottom_limit + 1):
+                for end_r in range(bottom_limit, r, -1):
+                    if down_found >= per_dir_cap or len(candidates) >= search_cap:
+                        break
                     span_len = end_r - start_r
                     if span_len < 2 or span_len > 15:
                         continue
@@ -373,11 +394,11 @@ def find_hint_suggestions(
                             continue
 
                         if match_word_to_pattern(word, fixed_letters):
-                            placed = [
-                                {"row": start_r + i, "col": c, "letter": word[i], "value": get_tile_val(word[i])}
+                            placed = build_placed_tiles([
+                                (start_r + i, c, word[i])
                                 for i in range(span_len)
                                 if i not in fixed_letters
-                            ]
+                            ])
                             valid, _, _, score, _ = RuleEngine.validate_move(normalized_board, placed, is_first_move=False)
                             if valid:
                                 sig = f"D:{start_r}:{c}:{word}"
@@ -390,7 +411,8 @@ def find_hint_suggestions(
                                         "tiles": placed,
                                         "bingo_bonus": 50 if len(placed) >= 7 else 0,
                                     })
-                                    if len(candidates) >= search_cap:
+                                    down_found += 1
+                                    if down_found >= per_dir_cap or len(candidates) >= search_cap:
                                         break
 
     if not candidates:

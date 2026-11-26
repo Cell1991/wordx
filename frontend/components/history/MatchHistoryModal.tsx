@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   X,
-  Trophy,
   Crown,
   Play,
   Pause,
@@ -23,7 +22,6 @@ import {
   Sparkles,
   ArrowLeft,
   BookOpen,
-  CheckCircle2,
   Info,
   Zap,
   Shield,
@@ -33,17 +31,21 @@ import {
   Lightbulb,
   Target,
   Maximize2,
+  Eye,
+  BarChart3,
+  AlertTriangle,
+  Award,
+  Languages,
 } from 'lucide-react';
 import {
   BoardCell,
   CellPosition,
+  HintTile,
   PlacedTile,
   MatchHistoryItem,
-  MatchHistoryPlayer,
   MatchReplayResponse,
-  MatchReplayMove,
-  MatchReplayPlacedTile,
   MatchReplayCardDetails,
+  MoveClassification,
 } from '@/lib/types';
 import {
   getMatchHistory,
@@ -63,10 +65,105 @@ interface MatchHistoryModalProps {
   initialGameId?: string | null;
 }
 
-interface ReplayBoardCanvasViewProps {
-  boardState: Record<string, BoardCell>;
-  temporaryTiles: PlacedTile[];
-}
+const getClassificationVisuals = (classification?: MoveClassification | string) => {
+  switch ((classification || '').toUpperCase()) {
+    case 'BRILLIANT':
+      return {
+        symbol: '!!',
+        labelEn: 'BRILLIANT',
+        labelTh: 'ยอดเยี่ยมไร้ที่ติ',
+        badgeClass: 'bg-cyan-500/25 text-cyan-200 border-cyan-300/60 shadow-[0_0_12px_rgba(34,211,238,0.4)]',
+        cardBg: 'bg-gradient-to-br from-cyan-500/15 via-teal-500/10 to-slate-950/80 border-cyan-400/40',
+        textClass: 'text-cyan-300',
+        dotBg: 'bg-cyan-400 text-slate-950',
+      };
+    case 'BEST':
+      return {
+        symbol: '★',
+        labelEn: 'BEST MOVE',
+        labelTh: 'ตาเดินดีที่สุด',
+        badgeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50 shadow-[0_0_10px_rgba(52,211,153,0.3)]',
+        cardBg: 'bg-gradient-to-br from-emerald-500/15 via-emerald-950/20 to-slate-950/80 border-emerald-400/35',
+        textClass: 'text-emerald-300',
+        dotBg: 'bg-emerald-400 text-slate-950',
+      };
+    case 'GREAT':
+      return {
+        symbol: '!',
+        labelEn: 'GREAT MOVE',
+        labelTh: 'เดินหมากดีมาก',
+        badgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/50',
+        cardBg: 'bg-gradient-to-br from-sky-500/15 via-sky-950/20 to-slate-950/80 border-sky-400/35',
+        textClass: 'text-sky-300',
+        dotBg: 'bg-sky-400 text-slate-950',
+      };
+    case 'GOOD':
+      return {
+        symbol: '✓',
+        labelEn: 'GOOD MOVE',
+        labelTh: 'เดินหมากดี',
+        badgeClass: 'bg-lime-500/20 text-lime-200 border-lime-400/40',
+        cardBg: 'bg-gradient-to-br from-lime-500/10 via-slate-900/60 to-slate-950/80 border-lime-400/30',
+        textClass: 'text-lime-300',
+        dotBg: 'bg-lime-400 text-slate-950',
+      };
+    case 'INACCURACY':
+      return {
+        symbol: '?!',
+        labelEn: 'INACCURACY',
+        labelTh: 'คลาดเคลื่อนเล็กน้อย',
+        badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
+        cardBg: 'bg-gradient-to-br from-amber-500/15 via-amber-950/20 to-slate-950/80 border-amber-400/40',
+        textClass: 'text-amber-300',
+        dotBg: 'bg-amber-400 text-slate-950',
+      };
+    case 'MISTAKE':
+      return {
+        symbol: '?',
+        labelEn: 'MISTAKE',
+        labelTh: 'พลาดแต้มสำคัญ',
+        badgeClass: 'bg-orange-500/25 text-orange-200 border-orange-400/50',
+        cardBg: 'bg-gradient-to-br from-orange-500/15 via-orange-950/25 to-slate-950/80 border-orange-400/45',
+        textClass: 'text-orange-300',
+        dotBg: 'bg-orange-400 text-slate-950',
+      };
+    case 'BLUNDER':
+      return {
+        symbol: '??',
+        labelEn: 'BLUNDER',
+        labelTh: 'พลาดโอกาสทอง',
+        badgeClass: 'bg-rose-500/30 text-rose-200 border-rose-400/60 shadow-[0_0_12px_rgba(244,63,94,0.35)]',
+        cardBg: 'bg-gradient-to-br from-rose-500/20 via-rose-950/30 to-slate-950/85 border-rose-400/50',
+        textClass: 'text-rose-300',
+        dotBg: 'bg-rose-500 text-white',
+      };
+    default:
+      return {
+        symbol: '★',
+        labelEn: 'TACTICAL',
+        labelTh: 'กลยุทธ์',
+        badgeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
+        cardBg: 'bg-gradient-to-br from-indigo-500/15 via-slate-900/60 to-slate-950/80 border-indigo-400/30',
+        textClass: 'text-indigo-300',
+        dotBg: 'bg-indigo-400 text-slate-950',
+      };
+  }
+};
+
+const formatBonusTag = (tag: string, lang: 'th' | 'en') => {
+  switch (tag) {
+    case 'BINGO':
+      return lang === 'th' ? '🔥 Bingo 7 ตัว (+50)' : '🔥 7-Tile Bingo (+50)';
+    case 'TRIPLE_LETTER':
+      return lang === 'th' ? '💎 ช่อง Triple Letter (3L)' : '💎 Triple Letter (3L)';
+    case 'DOUBLE_LETTER':
+      return lang === 'th' ? '✨ ช่อง Double Letter (2L)' : '✨ Double Letter (2L)';
+    case 'SECRET_POWER':
+      return lang === 'th' ? '⚡ ช่อง Secret Power' : '⚡ Secret Power Cell';
+    default:
+      return tag;
+  }
+};
 
 const getCardVisuals = (cardName: string) => {
   switch (cardName.toUpperCase()) {
@@ -164,12 +261,20 @@ const normalizeCardDetails = (
 interface ReplayBoardCanvasViewProps {
   boardState: Record<string, BoardCell>;
   temporaryTiles: PlacedTile[];
+  hintTiles?: HintTile[] | null;
+  aiPreviewBanner?: {
+    word: string;
+    score: number;
+    onExit: () => void;
+  } | null;
   className?: string;
 }
 
 const ReplayBoardCanvasView: React.FC<ReplayBoardCanvasViewProps> = ({
   boardState,
   temporaryTiles,
+  hintTiles = null,
+  aiPreviewBanner = null,
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -182,7 +287,6 @@ const ReplayBoardCanvasView: React.FC<ReplayBoardCanvasViewProps> = ({
       hasInitializedCameraRef.current = true;
       const rect = containerRef.current.getBoundingClientRect();
       if (rect.width < 768) {
-        // Comfortably readable initial zoom on mobile centered on the active board
         camera.setViewport(rect.width, rect.height);
         const initialMobileScale = 0.56;
         camera.zoomToScale(initialMobileScale, rect.width / 2, rect.height / 2);
@@ -225,7 +329,27 @@ const ReplayBoardCanvasView: React.FC<ReplayBoardCanvasViewProps> = ({
           dragPreviewIsValid={null}
           canStageMove={false}
           camera={camera}
+          hintTiles={hintTiles}
         />
+
+        {/* Floating AI Best Move Preview Banner */}
+        {aiPreviewBanner && (
+          <div className="absolute top-2.5 left-2.5 right-12 z-30 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/90 backdrop-blur-md border border-cyan-400/50 text-cyan-100 shadow-[0_0_20px_rgba(6,182,212,0.4)] animate-in fade-in duration-150">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-4 h-4 text-cyan-300 shrink-0 animate-pulse" />
+              <span className="text-xs font-bold truncate">
+                AI Optimal Move: <strong className="font-mono text-amber-300">{aiPreviewBanner.word}</strong> ({aiPreviewBanner.score} pts)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={aiPreviewBanner.onExit}
+              className="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white shrink-0 transition-colors cursor-pointer"
+            >
+              Show Actual
+            </button>
+          </div>
+        )}
 
         {/* Floating Quick Overview Button */}
         <button
@@ -249,6 +373,15 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
 }) => {
   // Modal state
   const [activeTab, setActiveTab] = useState<'list' | 'replay'>(initialGameId ? 'replay' : 'list');
+  const [sidebarView, setSidebarView] = useState<'inspector' | 'review'>('inspector');
+  const [coachLang, setCoachLang] = useState<'th' | 'en'>('th');
+  const [previewConfig, setPreviewConfig] = useState<{
+    step: number;
+    gameId: string | null;
+    enabled: boolean;
+    altIndex: number;
+  }>({ step: -1, gameId: null, enabled: false, altIndex: 0 });
+
   const [historyList, setHistoryList] = useState<MatchHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialGameId);
@@ -262,6 +395,54 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const autoPlayTimerRef = useRef<NodeJS.Timeout | null>(null);
   const moveLogScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const previewAiMove =
+    previewConfig.enabled &&
+    previewConfig.step === currentStep &&
+    previewConfig.gameId === selectedGameId;
+
+  const selectedAltIndex =
+    previewConfig.step === currentStep && previewConfig.gameId === selectedGameId
+      ? previewConfig.altIndex
+      : 0;
+
+  const setPreviewAiMove = useCallback(
+    (value: boolean | ((prev: boolean) => boolean), targetStep?: number) => {
+      setPreviewConfig((prev) => {
+        const step = targetStep !== undefined ? targetStep : currentStep;
+        const currentEnabled =
+          prev.enabled && prev.step === step && prev.gameId === selectedGameId;
+        const nextEnabled =
+          typeof value === 'function' ? value(currentEnabled) : value;
+        const nextAlt =
+          prev.step === step && prev.gameId === selectedGameId ? prev.altIndex : 0;
+        return {
+          step,
+          gameId: selectedGameId,
+          enabled: nextEnabled,
+          altIndex: nextAlt,
+        };
+      });
+    },
+    [currentStep, selectedGameId]
+  );
+
+  const setSelectedAltIndex = useCallback(
+    (altIndex: number, targetStep?: number) => {
+      setPreviewConfig((prev) => {
+        const step = targetStep !== undefined ? targetStep : currentStep;
+        const currentEnabled =
+          prev.enabled && prev.step === step && prev.gameId === selectedGameId;
+        return {
+          step,
+          gameId: selectedGameId,
+          enabled: currentEnabled,
+          altIndex,
+        };
+      });
+    },
+    [currentStep, selectedGameId]
+  );
 
   // Confirmation state for deleting
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -382,6 +563,18 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
     const commitCount = Math.max(0, currentStep - 1);
     for (let i = 0; i < commitCount && i < replayData.moves.length; i++) {
       const move = replayData.moves[i];
+      // DESTROY_TILE happens during the turn before tiles are committed
+      const cardList = normalizeCardDetails(move.card_details);
+      for (const c of cardList) {
+        if (
+          c.card === 'DESTROY_TILE' &&
+          c.row !== undefined &&
+          c.col !== undefined
+        ) {
+          const key = `${c.row}_${c.col}`;
+          delete state[key];
+        }
+      }
       if (move.placed_tiles && Array.isArray(move.placed_tiles)) {
         for (const tile of move.placed_tiles) {
           const key = `${tile.row}_${tile.col}`;
@@ -395,24 +588,76 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
           };
         }
       }
-      const cardList = normalizeCardDetails(move.card_details);
-      for (const c of cardList) {
+    }
+
+    // Also reflect any DESTROY_TILE played at the start of `currentStep`
+    if (currentStep > 0 && currentStep <= replayData.moves.length) {
+      const activeMove = replayData.moves[currentStep - 1];
+      const activeCards = normalizeCardDetails(activeMove?.card_details);
+      for (const c of activeCards) {
         if (
           c.card === 'DESTROY_TILE' &&
           c.row !== undefined &&
           c.col !== undefined
         ) {
-          const key = `${c.row}_${c.col}`;
-          delete state[key];
+          delete state[`${c.row}_${c.col}`];
         }
       }
     }
+
     return state;
   }, [replayData, currentStep]);
 
-  // Active Placed Tiles for `currentStep` (rendered with active glow)
+  // Highlighted Tiles / Move details for the Current Step
+  const currentMove = useMemo(() => {
+    if (!replayData || currentStep === 0 || currentStep > replayData.moves.length) {
+      return null;
+    }
+    return replayData.moves[currentStep - 1];
+  }, [replayData, currentStep]);
+
+  // Active AI Candidate for `currentMove`
+  const activeAiCandidate = useMemo(() => {
+    const analysis = currentMove?.analysis;
+    if (!analysis) return null;
+    if (
+      selectedAltIndex > 0 &&
+      analysis.alternatives &&
+      analysis.alternatives[selectedAltIndex]
+    ) {
+      const alt = analysis.alternatives[selectedAltIndex];
+      return {
+        word: alt.word,
+        score: alt.score,
+        direction: alt.direction,
+        tiles: alt.tiles || [],
+      };
+    }
+    if (!analysis.best_word || !analysis.best_tiles || analysis.best_tiles.length === 0) {
+      return null;
+    }
+    return {
+      word: analysis.best_word,
+      score: analysis.best_score,
+      direction: analysis.best_direction,
+      tiles: analysis.best_tiles,
+    };
+  }, [currentMove, selectedAltIndex]);
+
+  // Active Placed Tiles for `currentStep` (or AI optimal move when previewAiMove is active)
   const replayTemporaryTiles = useMemo<PlacedTile[]>(() => {
     if (!replayData || currentStep === 0 || currentStep > replayData.moves.length) return [];
+
+    if (previewAiMove && activeAiCandidate && activeAiCandidate.tiles.length > 0) {
+      return activeAiCandidate.tiles.map((tile, idx) => ({
+        row: tile.row,
+        col: tile.col,
+        letter: tile.letter,
+        value: tile.value,
+        tile_id: `ai_preview_${currentStep}_${selectedAltIndex}_${idx}_${tile.row}_${tile.col}`,
+      }));
+    }
+
     const move = replayData.moves[currentStep - 1];
     if (!move || !move.placed_tiles || !Array.isArray(move.placed_tiles)) return [];
 
@@ -423,15 +668,22 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
       value: tile.value,
       tile_id: `replay_step_${currentStep}_${idx}_${tile.row}_${tile.col}`,
     }));
-  }, [replayData, currentStep]);
+  }, [replayData, currentStep, previewAiMove, activeAiCandidate, selectedAltIndex]);
 
-  // Highlighted Tiles / Move details for the Current Step
-  const currentMove = useMemo(() => {
-    if (!replayData || currentStep === 0 || currentStep > replayData.moves.length) {
+  // Subtle ghost tiles on the board when a better AI move existed and previewAiMove is not overriding temporaryTiles
+  const replayHintTiles = useMemo<HintTile[] | null>(() => {
+    if (previewAiMove) return null;
+    const analysis = currentMove?.analysis;
+    if (!analysis || analysis.missed_points <= 0 || !activeAiCandidate?.tiles?.length) {
       return null;
     }
-    return replayData.moves[currentStep - 1];
-  }, [replayData, currentStep]);
+    return activeAiCandidate.tiles.map((t) => ({
+      row: t.row,
+      col: t.col,
+      letter: t.letter,
+      value: t.value,
+    }));
+  }, [previewAiMove, currentMove, activeAiCandidate]);
 
   // Running scores at `currentStep`
   const currentRunningScores = useMemo(() => {
@@ -542,7 +794,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                   <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <h2 className="text-sm sm:text-lg font-bold tracking-tight text-white">
-                  Match History & Analysis
+                  Match History & AI Game Review
                 </h2>
               </div>
             )}
@@ -561,6 +813,19 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Language Toggle for AI Coach */}
+            {activeTab === 'replay' && (
+              <button
+                type="button"
+                onClick={() => setCoachLang((l) => (l === 'th' ? 'en' : 'th'))}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-[11px] font-bold text-cyan-200 transition-all cursor-pointer"
+                title="Switch AI Coach Language (TH / EN)"
+              >
+                <Languages className="w-3.5 h-3.5 text-cyan-300" />
+                <span>AI Coach: {coachLang === 'th' ? 'ไทย' : 'EN'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onClose}
@@ -731,7 +996,8 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                             <span>{match.total_moves} Moves Played</span>
                           </span>
                           <span className="inline-flex items-center gap-1 font-bold text-cyan-400 group-hover:text-cyan-300 transition-colors">
-                            <span>Analyze Match</span>
+                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                            <span>AI Game Review</span>
                             <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                           </span>
                         </div>
@@ -749,7 +1015,7 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
               {loadingReplay ? (
                 <div className="flex-1 flex flex-col items-center justify-center gap-3 text-slate-400 p-8">
                   <RotateCcw className="w-8 h-8 animate-spin text-cyan-400" />
-                  <p className="text-sm font-medium">Reconstructing match timeline...</p>
+                  <p className="text-sm font-medium">Running AI Game Review & reconstructing timeline...</p>
                 </div>
               ) : replayError ? (
                 <div className="flex-1 flex flex-col items-center justify-center gap-3 text-rose-400 text-center p-8">
@@ -769,12 +1035,56 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                   <ReplayBoardCanvasView
                     boardState={replayBoardState}
                     temporaryTiles={replayTemporaryTiles}
+                    hintTiles={replayHintTiles}
+                    aiPreviewBanner={
+                      previewAiMove && activeAiCandidate
+                        ? {
+                            word: activeAiCandidate.word,
+                            score: activeAiCandidate.score,
+                            onExit: () => setPreviewAiMove(false),
+                          }
+                        : null
+                    }
                     className="w-full h-[280px] sm:h-[340px] lg:h-full lg:flex-1 shrink-0"
                   />
 
-                  {/* RIGHT / BOTTOM: PLAYBACK SCRUBBER, MOVE BREAKDOWN, RUNNING SCORES & MOVE HISTORY */}
-                  <div className="w-full lg:w-[400px] xl:w-[440px] flex flex-col bg-slate-900/80 p-3 sm:p-4 lg:overflow-y-auto custom-scrollbar shrink-0 space-y-3">
+                  {/* RIGHT / BOTTOM: PLAYBACK SCRUBBER, AI COACH, GAME REVIEW & MOVE HISTORY */}
+                  <div className="w-full lg:w-[420px] xl:w-[460px] flex flex-col bg-slate-900/80 p-3 sm:p-4 lg:overflow-y-auto custom-scrollbar shrink-0 space-y-3">
                     
+                    {/* 0. SEGMENTED SWITCHER: TURN INSPECTOR vs AI GAME REVIEW REPORT */}
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-white/10 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setSidebarView('inspector')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          sidebarView === 'inspector'
+                            ? 'bg-gradient-to-r from-cyan-500/25 to-blue-500/20 border border-cyan-400/50 text-cyan-200 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                        <span>Turn Inspector</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSidebarView('review')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          sidebarView === 'review'
+                            ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border border-amber-400/50 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
+                        <span>AI Game Review</span>
+                        {replayData.analysis?.key_moments && replayData.analysis.key_moments.length > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-200 text-[10px] font-mono">
+                            {replayData.analysis.key_moments.length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
                     {/* 1. PLAYBACK CONTROLS (Media / Esports Style) */}
                     <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.5)] shrink-0 space-y-3">
                       <div className="flex items-center justify-between text-xs">
@@ -859,472 +1169,776 @@ export const MatchHistoryModal: React.FC<MatchHistoryModalProps> = ({
                       </div>
                     </div>
 
-                    {/* 2. CURRENT TURN CARD BREAKDOWN */}
-                    <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 shadow-md shrink-0">
-                      {currentMove ? (
-                        <div className="space-y-2.5">
+                    {/* VIEW A: AI GAME REVIEW SUMMARY REPORT */}
+                    {sidebarView === 'review' && replayData.analysis ? (
+                      <div className="space-y-3">
+                        {/* Player Accuracy & Move Classification Breakdown */}
+                        <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-white/10 space-y-3 shadow-md">
                           <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="flex h-5 px-2 items-center justify-center rounded-md bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-[11px] font-mono font-bold">
-                                Move #{currentStep}
-                              </span>
-                              <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-                                {currentMove.is_bot ? <Bot className="w-4 h-4 text-amber-300" /> : <User className="w-4 h-4 text-cyan-300" />}
-                                {currentMove.player_name}
-                              </span>
-                            </div>
-                            <span className="text-xs sm:text-sm font-black font-mono text-emerald-400 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 rounded-lg shadow-[0_0_10px_rgba(52,211,153,0.2)]">
-                              +{currentMove.score_earned} pts
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                              <Award className="w-4 h-4 text-amber-400" />
+                              <span>{coachLang === 'th' ? 'ความแม่นยำและผลวิเคราะห์รายคน' : 'Player Accuracy & Review'}</span>
                             </span>
                           </div>
 
-                          {/* Card Effect Event Details if card(s) were used */}
-                          {(() => {
-                            const cardList = normalizeCardDetails(currentMove.card_details);
-                            if (cardList.length === 0) return null;
+                          <div className="space-y-3">
+                            {replayData.analysis.players.map((ps) => {
+                              const accColor =
+                                ps.accuracy >= 85
+                                  ? 'text-cyan-300 border-cyan-400/40 bg-cyan-500/15'
+                                  : ps.accuracy >= 70
+                                  ? 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15'
+                                  : ps.accuracy >= 50
+                                  ? 'text-amber-300 border-amber-400/40 bg-amber-500/15'
+                                  : 'text-rose-300 border-rose-400/40 bg-rose-500/15';
 
-                            return (
-                              <div className="space-y-1.5">
-                                {cardList.map((cardEvent, cIdx) => {
-                                  const cardVis = getCardVisuals(cardEvent.card);
-                                  const CardIcon = cardVis.Icon;
-                                  const cardUpper = cardEvent.card.toUpperCase();
-                                  const isPlayerTargetCard = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
-                                  const isTileTargetCard = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
-
-                                  return (
-                                    <div
-                                      key={cIdx}
-                                      className={`p-2.5 rounded-xl border ${cardVis.bg} ${cardVis.border} space-y-1.5 shadow-sm`}
-                                    >
-                                      <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-1.5">
-                                          <span className={`flex h-5 w-5 items-center justify-center rounded-lg ${cardVis.badgeBg}`}>
-                                            <CardIcon className="w-3.5 h-3.5" />
-                                          </span>
-                                          <span className={`text-xs font-black uppercase tracking-wider ${cardVis.text}`}>
-                                            {cardVis.label}
-                                          </span>
-                                          {cardEvent.player_id && cardEvent.player_id !== currentMove.player_id && cardEvent.player_name && (
-                                            <span className="text-[10px] font-semibold text-slate-400 normal-case">
-                                              (by {cardEvent.player_name})
-                                            </span>
-                                          )}
-                                        </div>
-                                        {cardEvent.amount !== undefined && cardEvent.amount > 0 && (
-                                          <span className="text-[11px] font-mono font-bold text-emerald-300 bg-emerald-500/25 border border-emerald-400/40 px-2 py-0.5 rounded-md shadow-sm">
-                                            +{cardEvent.amount} HP
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 pt-0.5">
-                                        {isPlayerTargetCard && cardEvent.target_player_name && (
-                                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-slate-200 font-medium">
-                                            <Target className="w-3 h-3 text-amber-400" />
-                                            <span className="text-slate-400">Target:</span>
-                                            <strong className="text-amber-200 font-bold">{cardEvent.target_player_name}</strong>
-                                          </div>
-                                        )}
-                                        {isTileTargetCard && cardEvent.row !== undefined && cardEvent.col !== undefined && (
-                                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-slate-200 font-mono text-[10px]">
-                                            <span className="text-slate-400 font-sans">Cell:</span>
-                                            <span className="text-cyan-300 font-bold">({cardEvent.row}, {cardEvent.col})</span>
-                                            {cardEvent.destroyed_letter && (
-                                              <span className="text-rose-300 font-bold ml-1">[{cardEvent.destroyed_letter}]</span>
-                                            )}
-                                          </div>
-                                        )}
-                                        {cardEvent.description && (
-                                          <p className="text-[11px] text-slate-300 w-full italic">
-                                            {cardEvent.description}
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })()}
-
-                          {/* Words Formed */}
-                          {currentMove.words_formed && currentMove.words_formed.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {currentMove.words_formed.map((w, idx) => (
-                                <span
-                                  key={idx}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold flex items-center shadow-sm"
+                              return (
+                                <div
+                                  key={ps.player_id}
+                                  className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5"
                                 >
-                                  <span>{w.word}</span>
-                                </span>
-                              ))}
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      {ps.is_bot ? (
+                                        <Bot className="w-4 h-4 text-amber-300 shrink-0" />
+                                      ) : (
+                                        <User className="w-4 h-4 text-cyan-300 shrink-0" />
+                                      )}
+                                      <span className="text-xs sm:text-sm font-bold text-white truncate">
+                                        {ps.display_name}
+                                      </span>
+                                    </div>
+                                    <div className={`px-2.5 py-0.5 rounded-lg border font-mono text-xs font-black ${accColor}`}>
+                                      {ps.accuracy.toFixed(1)}% {coachLang === 'th' ? 'แม่นยำ' : 'Accuracy'}
+                                    </div>
+                                  </div>
+
+                                  {/* Accuracy Bar */}
+                                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-300 transition-all duration-500"
+                                      style={{ width: `${Math.min(100, Math.max(4, ps.accuracy))}%` }}
+                                    />
+                                  </div>
+
+                                  {/* Score Efficiency */}
+                                  <div className="flex items-center justify-between text-[11px] text-slate-300 bg-black/30 px-2.5 py-1.5 rounded-lg border border-white/5">
+                                    <span>
+                                      {coachLang === 'th' ? 'แต้มที่ทำได้ / แต้มสูงสุดที่เป็นไปได้:' : 'Actual / Optimal Potential:'}
+                                    </span>
+                                    <span className="font-mono font-bold text-white">
+                                      {ps.total_actual_score} / <span className="text-cyan-300">{ps.total_optimal_score} pts</span>
+                                      {ps.total_missed_points > 0 && (
+                                        <span className="text-rose-400 ml-1">(-{ps.total_missed_points})</span>
+                                      )}
+                                    </span>
+                                  </div>
+
+                                  {/* 7-Tier Classification Counters */}
+                                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 pt-0.5 text-center">
+                                    {(
+                                      [
+                                        { key: 'BRILLIANT', sym: '!!', color: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/30' },
+                                        { key: 'BEST', sym: '★', color: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30' },
+                                        { key: 'GREAT', sym: '!', color: 'text-sky-300 bg-sky-500/15 border-sky-400/30' },
+                                        { key: 'GOOD', sym: '✓', color: 'text-lime-300 bg-lime-500/15 border-lime-400/30' },
+                                        { key: 'INACCURACY', sym: '?!', color: 'text-amber-300 bg-amber-500/15 border-amber-400/30' },
+                                        { key: 'MISTAKE', sym: '?', color: 'text-orange-300 bg-orange-500/15 border-orange-400/30' },
+                                        { key: 'BLUNDER', sym: '??', color: 'text-rose-300 bg-rose-500/20 border-rose-400/40' },
+                                      ] as const
+                                    ).map((tier) => {
+                                      const count = ps.counts[tier.key] || 0;
+                                      return (
+                                        <div
+                                          key={tier.key}
+                                          className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg border text-[10px] font-mono ${tier.color} ${
+                                            count === 0 ? 'opacity-35' : ''
+                                          }`}
+                                          title={tier.key}
+                                        >
+                                          <span className="font-black text-[10px] leading-tight">{tier.sym}</span>
+                                          <span className="font-bold text-[11px] leading-tight mt-0.5">{count}</span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Key Missed Opportunities List */}
+                        <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-white/10 space-y-2.5 shadow-md">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 text-rose-400" />
+                              <span>
+                                {coachLang === 'th'
+                                  ? 'จังหวะสำคัญที่พลาดแต้มสูงสุด (Key Missed Plays)'
+                                  : 'Key Missed Opportunities'}
+                              </span>
+                            </span>
+                          </div>
+
+                          {replayData.analysis.key_moments.length === 0 ? (
+                            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-center text-xs text-emerald-200 font-semibold">
+                              {coachLang === 'th'
+                                ? '🎉 ยอดเยี่ยมมาก! ไม่พบจังหวะที่พลาดแต้มใหญ่ในแมตช์นี้เลย'
+                                : '🎉 Flawless performance! No major missed point opportunities found.'}
                             </div>
-                          ) : !currentMove.card_details || (Array.isArray(currentMove.card_details) && currentMove.card_details.length === 0) ? (
-                            <p className="text-xs text-slate-400 italic">
-                              {currentMove.move_type === 'PASS'
-                                ? 'Turn Passed (Scoreless)'
-                                : currentMove.move_type === 'EXCHANGE'
-                                ? 'Exchanged Tiles with Tile Bag'
-                                : 'No words formed'}
-                            </p>
-                          ) : null}
+                          ) : (
+                            <div className="space-y-2">
+                              {replayData.analysis.key_moments.map((km, idx) => {
+                                const vis = getClassificationVisuals(km.classification);
+                                return (
+                                  <div
+                                    key={idx}
+                                    onClick={() => {
+                                      setCurrentStep(km.step_number);
+                                      setIsPlaying(false);
+                                      setSidebarView('inspector');
+                                      setSelectedAltIndex(0, km.step_number);
+                                      setPreviewAiMove(true, km.step_number);
+                                    }}
+                                    className={`p-3 rounded-xl border ${vis.cardBg} hover:brightness-110 transition-all cursor-pointer space-y-1.5`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black border ${vis.badgeClass}`}>
+                                          {vis.symbol} {coachLang === 'th' ? vis.labelTh : vis.labelEn}
+                                        </span>
+                                        <span className="text-xs font-bold text-white">
+                                          #{km.step_number} {km.player_name}
+                                        </span>
+                                      </div>
+                                      <span className="text-[11px] font-mono font-black text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-md">
+                                        +{km.missed_points} pts missed
+                                      </span>
+                                    </div>
 
-                          {/* Player's Rack at this turn */}
-                          {(() => {
-                            const rackTiles = currentMove.rack_before && currentMove.rack_before.length > 0
-                              ? currentMove.rack_before
-                              : (currentMove.placed_tiles || []);
+                                    <p className="text-xs text-slate-200 leading-relaxed">
+                                      {coachLang === 'th' ? km.coach_tip_th : km.coach_tip_en}
+                                    </p>
 
-                            if (rackTiles.length === 0) return null;
-
-                            // Track which tiles were played in this move
-                            const placedCounts = new Map<string, number>();
-                            let placedBlankCount = 0;
-                            if (currentMove.placed_tiles) {
-                              for (const pt of currentMove.placed_tiles) {
-                                if (isBlankLetter(pt.letter) || pt.letter.toUpperCase() === 'BLANK' || pt.value === 0) {
-                                  placedBlankCount++;
-                                } else {
-                                  const l = pt.letter.toUpperCase();
-                                  placedCounts.set(l, (placedCounts.get(l) || 0) + 1);
-                                }
-                              }
-                            }
-                            const matchedPlaced = new Map<string, number>();
-                            let matchedBlankCount = 0;
-
-                            return (
-                              <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
-                                <div className="flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                                  <span className="text-slate-300 flex items-center gap-1.5">
-                                    <span>Player Hand Rack</span>
-                                    <span className="text-amber-400/80 font-normal">({rackTiles.length} Tiles)</span>
+                                    <div className="flex items-center justify-between pt-1 text-[11px]">
+                                      <div className="flex flex-wrap gap-1">
+                                        {km.bonuses_hit.map((b, bIdx) => (
+                                          <span
+                                            key={bIdx}
+                                            className="px-1.5 py-0.5 rounded bg-white/10 text-amber-200 text-[10px] font-semibold"
+                                          >
+                                            {formatBonusTag(b, coachLang)}
+                                          </span>
+                                        ))}
+                                      </div>
+                                      <span className="inline-flex items-center gap-1 font-bold text-cyan-300">
+                                        <Eye className="w-3.5 h-3.5" />
+                                        <span>{coachLang === 'th' ? 'กดดูบนกระดาน' : 'View on Board'}</span>
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {/* VIEW B: TURN INSPECTOR & AI COACH */}
+                        {/* 2. CURRENT TURN CARD BREAKDOWN + AI COACH */}
+                        <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 shadow-md shrink-0">
+                          {currentMove ? (
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="flex h-5 px-2 items-center justify-center rounded-md bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-[11px] font-mono font-bold shrink-0">
+                                    Move #{currentStep}
                                   </span>
-                                  <span className="text-[9px] text-cyan-400 font-semibold">
-                                    {currentMove.placed_tiles?.length || 0} Played
+                                  <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 truncate">
+                                    {currentMove.is_bot ? <Bot className="w-4 h-4 text-amber-300 shrink-0" /> : <User className="w-4 h-4 text-cyan-300 shrink-0" />}
+                                    <span className="truncate">{currentMove.player_name}</span>
                                   </span>
                                 </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {currentMove.analysis && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-black border ${
+                                        getClassificationVisuals(currentMove.analysis.classification).badgeClass
+                                      }`}
+                                    >
+                                      {currentMove.analysis.symbol}{' '}
+                                      {coachLang === 'th'
+                                        ? getClassificationVisuals(currentMove.analysis.classification).labelTh
+                                        : getClassificationVisuals(currentMove.analysis.classification).labelEn}
+                                    </span>
+                                  )}
+                                  <span className="text-xs sm:text-sm font-black font-mono text-emerald-400 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 rounded-lg shadow-[0_0_10px_rgba(52,211,153,0.2)]">
+                                    +{currentMove.score_earned} pts
+                                  </span>
+                                </div>
+                              </div>
 
-                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                  {rackTiles.map((t, idx) => {
-                                    const isBlank = isBlankLetter(t.letter) || t.letter.toUpperCase() === 'BLANK' || t.value === 0;
-                                    let isPlaced = false;
-                                    if (isBlank) {
-                                      if (matchedBlankCount < placedBlankCount) {
-                                        isPlaced = true;
-                                        matchedBlankCount++;
-                                      }
-                                    } else {
-                                      const lUpper = t.letter.toUpperCase();
-                                      const totalPlaced = placedCounts.get(lUpper) || 0;
-                                      const alreadyMatched = matchedPlaced.get(lUpper) || 0;
-                                      if (alreadyMatched < totalPlaced) {
-                                        isPlaced = true;
-                                        matchedPlaced.set(lUpper, alreadyMatched + 1);
-                                      }
-                                    }
+                              {/* Card Effect Event Details if card(s) were used */}
+                              {(() => {
+                                const cardList = normalizeCardDetails(currentMove.card_details);
+                                if (cardList.length === 0) return null;
 
-                                    return (
-                                      <div
-                                        key={idx}
-                                        className={`tile-face relative flex flex-col items-center justify-center w-8 h-9 sm:w-9 sm:h-10 rounded-[9px] font-sans select-none transition-all duration-200 ${
-                                          isPlaced
-                                            ? 'border-2 border-cyan-200 shadow-[0_0_0_2.5px_#22d3ee,0_0_20px_rgba(6,182,212,0.95),0_0_8px_rgba(34,211,238,1),inset_0_1.5px_2px_rgba(255,255,255,0.8)] -translate-y-1 scale-105 z-20 brightness-110'
-                                            : 'border border-amber-300/40 opacity-55 hover:opacity-80 scale-95 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
-                                        }`}
-                                        title={
-                                          isPlaced
-                                            ? `Played in this move: ${isBlank ? 'Wildcard Blank' : t.letter} (${t.value} pts)`
-                                            : `Held in rack: ${isBlank ? 'Wildcard Blank' : t.letter} (${t.value} pts)`
-                                        }
-                                      >
-                                        {/* Top Highlight Glint */}
+                                return (
+                                  <div className="space-y-1.5">
+                                    {cardList.map((cardEvent, cIdx) => {
+                                      const cardVis = getCardVisuals(cardEvent.card);
+                                      const CardIcon = cardVis.Icon;
+                                      const cardUpper = cardEvent.card.toUpperCase();
+                                      const isPlayerTargetCard = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
+                                      const isTileTargetCard = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
+
+                                      return (
                                         <div
-                                          className={`absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent ${
-                                            isPlaced ? 'via-cyan-100/90' : 'via-amber-100/70'
-                                          } to-transparent pointer-events-none z-10`}
-                                        />
-
-                                        {/* Letter / 4-Pointed Wildcard Star */}
-                                        {isBlank ? (
-                                          <div className="relative z-20 flex items-center justify-center">
-                                            <svg
-                                              viewBox="0 0 24 24"
-                                              className="tile-blank-star w-4 h-4 sm:w-5 sm:h-5 text-amber-300"
-                                              fill="currentColor"
-                                              stroke="currentColor"
-                                              strokeWidth="1.5"
-                                              strokeLinejoin="round"
-                                            >
-                                              <path d="M12 0L14.4 8.6L23 11L14.4 13.4L12 22L9.6 13.4L1 11L9.6 8.6L12 0Z" />
-                                            </svg>
+                                          key={cIdx}
+                                          className={`p-2.5 rounded-xl border ${cardVis.bg} ${cardVis.border} space-y-1.5 shadow-sm`}
+                                        >
+                                          <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-1.5">
+                                              <span className={`flex h-5 w-5 items-center justify-center rounded-lg ${cardVis.badgeBg}`}>
+                                                <CardIcon className="w-3.5 h-3.5" />
+                                              </span>
+                                              <span className={`text-xs font-black uppercase tracking-wider ${cardVis.text}`}>
+                                                {cardVis.label}
+                                              </span>
+                                              {cardEvent.player_id && cardEvent.player_id !== currentMove.player_id && cardEvent.player_name && (
+                                                <span className="text-[10px] font-semibold text-slate-400 normal-case">
+                                                  (by {cardEvent.player_name})
+                                                </span>
+                                              )}
+                                            </div>
+                                            {cardEvent.amount !== undefined && cardEvent.amount > 0 && (
+                                              <span className="text-[11px] font-mono font-bold text-emerald-300 bg-emerald-500/25 border border-emerald-400/40 px-2 py-0.5 rounded-md shadow-sm">
+                                                +{cardEvent.amount} HP
+                                              </span>
+                                            )}
                                           </div>
-                                        ) : (
-                                          <span
-                                            className={`tile-letter tile-letter-orange relative z-20 text-[19px] sm:text-[21px] leading-none font-maple inline-block ${
-                                              t.letter.toUpperCase() === 'W'
-                                                ? 'scale-x-90 -translate-x-[0.5px]'
-                                                : t.letter.toUpperCase() === 'M'
-                                                ? 'scale-x-95'
-                                                : ''
+
+                                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 pt-0.5">
+                                            {isPlayerTargetCard && cardEvent.target_player_name && (
+                                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-slate-200 font-medium">
+                                                <Target className="w-3 h-3 text-amber-400" />
+                                                <span className="text-slate-400">Target:</span>
+                                                <strong className="text-amber-200 font-bold">{cardEvent.target_player_name}</strong>
+                                              </div>
+                                            )}
+                                            {isTileTargetCard && cardEvent.row !== undefined && cardEvent.col !== undefined && (
+                                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-slate-200 font-mono text-[10px]">
+                                                <span className="text-slate-400 font-sans">Cell:</span>
+                                                <span className="text-cyan-300 font-bold">({cardEvent.row}, {cardEvent.col})</span>
+                                                {cardEvent.destroyed_letter && (
+                                                  <span className="text-rose-300 font-bold ml-1">[{cardEvent.destroyed_letter}]</span>
+                                                )}
+                                              </div>
+                                            )}
+                                            {cardEvent.description && (
+                                              <p className="text-[11px] text-slate-300 w-full italic">
+                                                {cardEvent.description}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })()}
+
+                              {/* Words Formed */}
+                              {currentMove.words_formed && currentMove.words_formed.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  {currentMove.words_formed.map((w, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold flex items-center shadow-sm"
+                                    >
+                                      <span>{w.word}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : !currentMove.card_details || (Array.isArray(currentMove.card_details) && currentMove.card_details.length === 0) ? (
+                                <p className="text-xs text-slate-400 italic">
+                                  {currentMove.move_type === 'PASS'
+                                    ? 'Turn Passed (Scoreless)'
+                                    : currentMove.move_type === 'EXCHANGE'
+                                    ? 'Exchanged Tiles with Tile Bag'
+                                    : 'No words formed'}
+                                </p>
+                              ) : null}
+
+                              {/* CHESS.COM-STYLE POST-GAME AI COACH EVALUATION BOX */}
+                              {currentMove.analysis && (
+                                <div
+                                  className={`p-3 rounded-xl border ${
+                                    getClassificationVisuals(currentMove.analysis.classification).cardBg
+                                  } space-y-2 shadow-inner`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+                                      <Lightbulb className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                      <span>
+                                        {coachLang === 'th' ? 'คำแนะนำจาก AI Coach' : 'AI Coach Evaluation'}
+                                      </span>
+                                    </div>
+                                    <span className="text-[10px] font-mono font-bold text-slate-300 bg-black/40 px-2 py-0.5 rounded-md border border-white/10">
+                                      {coachLang === 'th' ? 'ความแม่นยำ' : 'Accuracy'}: {currentMove.analysis.accuracy}%
+                                    </span>
+                                  </div>
+
+                                  <p className="text-xs text-slate-100 leading-relaxed font-medium">
+                                    {coachLang === 'th'
+                                      ? currentMove.analysis.coach_tip_th
+                                      : currentMove.analysis.coach_tip_en}
+                                  </p>
+
+                                  {/* Bonus Cells Hit Badges */}
+                                  {currentMove.analysis.bonuses_hit && currentMove.analysis.bonuses_hit.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {currentMove.analysis.bonuses_hit.map((tag, tIdx) => (
+                                        <span
+                                          key={tIdx}
+                                          className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[10px] font-bold"
+                                        >
+                                          {formatBonusTag(tag, coachLang)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {/* Top AI Solver Lines + Preview on Board Button */}
+                                  {currentMove.analysis.best_word &&
+                                    currentMove.analysis.best_tiles &&
+                                    currentMove.analysis.best_tiles.length > 0 && (
+                                      <div className="pt-1.5 border-t border-white/10 flex flex-col gap-2">
+                                        {currentMove.analysis.alternatives &&
+                                          currentMove.analysis.alternatives.length > 1 && (
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                {coachLang === 'th' ? 'ตัวเลือกสูงสุด:' : 'Top Lines:'}
+                                              </span>
+                                              {currentMove.analysis.alternatives.map((alt, aIdx) => {
+                                                const isSelected = previewAiMove && selectedAltIndex === aIdx;
+                                                return (
+                                                  <button
+                                                    key={aIdx}
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setSelectedAltIndex(aIdx);
+                                                      setPreviewAiMove(true);
+                                                    }}
+                                                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold border transition-all cursor-pointer ${
+                                                      isSelected
+                                                        ? 'bg-cyan-500/30 border-cyan-300 text-white shadow-[0_0_8px_rgba(34,211,238,0.4)]'
+                                                        : 'bg-black/40 border-white/10 text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200'
+                                                    }`}
+                                                  >
+                                                    #{aIdx + 1} {alt.word} ({alt.score})
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+
+                                        {currentMove.analysis.missed_points > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setPreviewAiMove((prev) => !prev)}
+                                            className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                                              previewAiMove
+                                                ? 'bg-amber-500/25 border-amber-300/60 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
+                                                : 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400/40 text-cyan-200'
                                             }`}
                                           >
-                                            {t.letter}
-                                          </span>
+                                            <Eye className="w-3.5 h-3.5" />
+                                            <span>
+                                              {previewAiMove
+                                                ? coachLang === 'th'
+                                                  ? 'กำลังแสดงคำแนะนำ AI บนกระดาน (กดเพื่อดูหมากจริง)'
+                                                  : 'Showing AI Move on Board (Click for Actual Move)'
+                                                : coachLang === 'th'
+                                                ? `ดูตำแหน่งวาง "${activeAiCandidate?.word || currentMove.analysis.best_word}" (${activeAiCandidate?.score || currentMove.analysis.best_score} แต้ม) บนกระดาน`
+                                                : `Preview "${activeAiCandidate?.word || currentMove.analysis.best_word}" (${activeAiCandidate?.score || currentMove.analysis.best_score} pts) on Board`}
+                                            </span>
+                                          </button>
                                         )}
+                                      </div>
+                                    )}
+                                </div>
+                              )}
 
-                                        {/* Authentic Score Subscript */}
-                                        <span className="tile-score-blue absolute bottom-0.5 right-1 z-20 text-[8.5px] sm:text-[9.5px] font-maple leading-none">
-                                          {t.value}
+                              {/* Player's Rack at this turn */}
+                              {(() => {
+                                const rackTiles = currentMove.rack_before && currentMove.rack_before.length > 0
+                                  ? currentMove.rack_before
+                                  : (currentMove.placed_tiles || []);
+
+                                if (rackTiles.length === 0) return null;
+
+                                // Track which tiles were played in this move
+                                const placedCounts = new Map<string, number>();
+                                let placedBlankCount = 0;
+                                if (currentMove.placed_tiles) {
+                                  for (const pt of currentMove.placed_tiles) {
+                                    if (isBlankLetter(pt.letter) || pt.letter.toUpperCase() === 'BLANK' || pt.value === 0) {
+                                      placedBlankCount++;
+                                    } else {
+                                      const l = pt.letter.toUpperCase();
+                                      placedCounts.set(l, (placedCounts.get(l) || 0) + 1);
+                                    }
+                                  }
+                                }
+                                const matchedPlaced = new Map<string, number>();
+                                let matchedBlankCount = 0;
+
+                                return (
+                                  <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
+                                    <div className="flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-slate-400">
+                                      <span className="text-slate-300 flex items-center gap-1.5">
+                                        <span>Player Hand Rack</span>
+                                        <span className="text-amber-400/80 font-normal">({rackTiles.length} Tiles)</span>
+                                      </span>
+                                      <span className="text-[9px] text-cyan-400 font-semibold">
+                                        {currentMove.placed_tiles?.length || 0} Played
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                      {rackTiles.map((t, idx) => {
+                                        const isBlank = isBlankLetter(t.letter) || t.letter.toUpperCase() === 'BLANK' || t.value === 0;
+                                        let isPlaced = false;
+                                        if (isBlank) {
+                                          if (matchedBlankCount < placedBlankCount) {
+                                            isPlaced = true;
+                                            matchedBlankCount++;
+                                          }
+                                        } else {
+                                          const lUpper = t.letter.toUpperCase();
+                                          const totalPlaced = placedCounts.get(lUpper) || 0;
+                                          const alreadyMatched = matchedPlaced.get(lUpper) || 0;
+                                          if (alreadyMatched < totalPlaced) {
+                                            isPlaced = true;
+                                            matchedPlaced.set(lUpper, alreadyMatched + 1);
+                                          }
+                                        }
+
+                                        return (
+                                          <div
+                                            key={idx}
+                                            className={`tile-face relative flex flex-col items-center justify-center w-8 h-9 sm:w-9 sm:h-10 rounded-[9px] font-sans select-none transition-all duration-200 ${
+                                              isPlaced
+                                                ? 'border-2 border-cyan-200 shadow-[0_0_0_2.5px_#22d3ee,0_0_20px_rgba(6,182,212,0.95),0_0_8px_rgba(34,211,238,1),inset_0_1.5px_2px_rgba(255,255,255,0.8)] -translate-y-1 scale-105 z-20 brightness-110'
+                                                : 'border border-amber-300/40 opacity-55 hover:opacity-80 scale-95 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
+                                            }`}
+                                            title={
+                                              isPlaced
+                                                ? `Played in this move: ${isBlank ? 'Wildcard Blank' : t.letter} (${t.value} pts)`
+                                                : `Held in rack: ${isBlank ? 'Wildcard Blank' : t.letter} (${t.value} pts)`
+                                            }
+                                          >
+                                            {/* Top Highlight Glint */}
+                                            <div
+                                              className={`absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent ${
+                                                isPlaced ? 'via-cyan-100/90' : 'via-amber-100/70'
+                                              } to-transparent pointer-events-none z-10`}
+                                            />
+
+                                            {/* Letter / 4-Pointed Wildcard Star */}
+                                            {isBlank ? (
+                                              <div className="relative z-20 flex items-center justify-center">
+                                                <svg
+                                                  viewBox="0 0 24 24"
+                                                  className="tile-blank-star w-4 h-4 sm:w-5 sm:h-5 text-amber-300"
+                                                  fill="currentColor"
+                                                  stroke="currentColor"
+                                                  strokeWidth="1.5"
+                                                  strokeLinejoin="round"
+                                                >
+                                                  <path d="M12 0L14.4 8.6L23 11L14.4 13.4L12 22L9.6 13.4L1 11L9.6 8.6L12 0Z" />
+                                                </svg>
+                                              </div>
+                                            ) : (
+                                              <span
+                                                className={`tile-letter tile-letter-orange relative z-20 text-[19px] sm:text-[21px] leading-none font-maple inline-block ${
+                                                  t.letter.toUpperCase() === 'W'
+                                                    ? 'scale-x-90 -translate-x-[0.5px]'
+                                                    : t.letter.toUpperCase() === 'M'
+                                                    ? 'scale-x-95'
+                                                    : ''
+                                                }`}
+                                              >
+                                                {t.letter}
+                                              </span>
+                                            )}
+
+                                            {/* Authentic Score Subscript */}
+                                            <span className="tile-score-blue absolute bottom-0.5 right-1 z-20 text-[8.5px] sm:text-[9.5px] font-maple leading-none">
+                                              {t.value}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-center py-2 text-xs text-slate-400 font-medium">
+                              <span>Initial Empty Board (Turn 0)</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 3. RUNNING SCOREBOARD */}
+                        <div className="p-3 rounded-2xl bg-black/40 border border-white/10 shrink-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
+                            <span>Standings at Step {currentStep}</span>
+                            {currentStep === replayData.moves.length && (
+                              <span className="text-[9px] font-extrabold text-amber-300 flex items-center gap-1">
+                                <Crown className="w-3 h-3 text-amber-300" />
+                                <span>FINAL RESULT</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {replayData.players.map((p) => {
+                              const score = currentRunningScores[p.id] ?? 0;
+                              const isFinalWinner =
+                                currentStep === replayData.moves.length &&
+                                (replayData.winner_id === p.id ||
+                                  p.is_winner ||
+                                  p.score === Math.max(...replayData.players.map((pl) => pl.score)));
+
+                              return (
+                                <div
+                                  key={p.id}
+                                  className={`flex items-center justify-between px-3 py-1.5 rounded-xl text-xs transition-colors ${
+                                    isFinalWinner
+                                      ? 'bg-amber-500/20 border border-amber-400/40 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                                      : 'bg-white/5 border border-white/5 text-slate-300 shadow-inner'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {isFinalWinner ? (
+                                      <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                    ) : p.is_bot ? (
+                                      <Bot className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                    ) : (
+                                      <User className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                                    )}
+                                    <span className="truncate text-slate-200 font-medium text-[11px]">
+                                      {p.display_name}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 ml-1.5 shrink-0 font-mono">
+                                    <span className="font-bold text-amber-300 text-xs">
+                                      {score} pts
+                                    </span>
+                                    {isFinalWinner && (
+                                      <span className="text-[8px] font-black px-1 py-0.2 rounded bg-amber-400/30 text-amber-200 border border-amber-400/50 uppercase">
+                                        WIN
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 4. SCROLLABLE MOVE HISTORY LOG (CHESS NOTATION STYLE) */}
+                        <div className="flex flex-col min-h-0 space-y-1.5 shrink-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5 flex items-center justify-between">
+                            <span>Turn-by-Turn Notation</span>
+                            <span className="text-[9px] text-cyan-400 font-normal">Click step to inspect</span>
+                          </div>
+                          <div
+                            ref={moveLogScrollRef}
+                            className="max-h-60 sm:max-h-72 lg:max-h-80 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar"
+                          >
+                            {/* Turn 0 Item */}
+                            <button
+                              type="button"
+                              onClick={() => { setCurrentStep(0); setIsPlaying(false); }}
+                              data-move-step={0}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer ${
+                                currentStep === 0
+                                  ? 'bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-bold shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                                  : 'bg-white/[0.03] hover:bg-white/[0.08] text-slate-400'
+                              }`}
+                            >
+                              <span className="font-mono text-[10px] text-slate-500">#0</span>
+                              <span className="text-[11px] font-medium">Initial Board State</span>
+                              <span className="font-mono text-[10px] text-slate-500">0 pts</span>
+                            </button>
+
+                            {replayData.moves.map((move, idx) => {
+                              const stepNumber = idx + 1;
+                              const isActive = currentStep === stepNumber;
+                              const isFinalStep = idx === replayData.moves.length - 1;
+                              const moveClassVis = move.analysis
+                                ? getClassificationVisuals(move.analysis.classification)
+                                : null;
+
+                              const allCards = normalizeCardDetails(move.card_details);
+                              const ownCards = allCards.filter((c) => !c.player_id || c.player_id === move.player_id);
+                              const reactiveCards = allCards.filter((c) => c.player_id && c.player_id !== move.player_id);
+
+                              let moveSummary: React.ReactNode;
+                              if (move.words_formed && move.words_formed.length > 0) {
+                                moveSummary = (
+                                  <div className="inline-flex items-center gap-1.5 flex-wrap">
+                                    <strong className="text-white font-mono font-bold">
+                                      {move.words_formed.map((w) => w.word).join(', ')}
+                                    </strong>
+                                    {ownCards.map((cEvent, cIdx) => {
+                                      const cardVis = getCardVisuals(cEvent.card);
+                                      const CardIcon = cardVis.Icon;
+                                      const cardUpper = cEvent.card.toUpperCase();
+                                      const isPlayerTarget = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
+                                      const isTileTarget = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
+
+                                      return (
+                                        <span
+                                          key={cIdx}
+                                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
+                                        >
+                                          <CardIcon className="w-2.5 h-2.5" />
+                                          <span>{cardVis.label}</span>
+                                          {isPlayerTarget && cEvent.target_player_name && (
+                                            <span className="font-normal text-slate-300 opacity-90">➔ {cEvent.target_player_name}</span>
+                                          )}
+                                          {isTileTarget && cEvent.row !== undefined && cEvent.col !== undefined && (
+                                            <span className="font-mono text-cyan-300 opacity-90">({cEvent.row},{cEvent.col})</span>
+                                          )}
+                                          {cardUpper === 'HEAL' && cEvent.amount !== undefined && cEvent.amount > 0 && (
+                                            <span className="font-mono text-emerald-300">+{cEvent.amount}</span>
+                                          )}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              } else if (ownCards.length > 0) {
+                                moveSummary = (
+                                  <div className="inline-flex items-center gap-1.5 flex-wrap">
+                                    <span className="italic text-slate-400 font-medium">
+                                      {move.move_type === 'PASS' ? 'Pass' : move.move_type === 'EXCHANGE' ? 'Exchange' : move.move_type}
+                                    </span>
+                                    {ownCards.map((cEvent, cIdx) => {
+                                      const cardVis = getCardVisuals(cEvent.card);
+                                      const CardIcon = cardVis.Icon;
+                                      const cardUpper = cEvent.card.toUpperCase();
+                                      const isPlayerTarget = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
+                                      const isTileTarget = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
+
+                                      return (
+                                        <span
+                                          key={cIdx}
+                                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
+                                        >
+                                          <CardIcon className="w-2.5 h-2.5" />
+                                          <span>{cardVis.label}</span>
+                                          {isPlayerTarget && cEvent.target_player_name && (
+                                            <span className="font-normal text-slate-300 opacity-90">➔ {cEvent.target_player_name}</span>
+                                          )}
+                                          {isTileTarget && cEvent.row !== undefined && cEvent.col !== undefined && (
+                                            <span className="font-mono text-cyan-300 opacity-90">({cEvent.row},{cEvent.col})</span>
+                                          )}
+                                          {cardUpper === 'HEAL' && cEvent.amount !== undefined && cEvent.amount > 0 && (
+                                            <span className="font-mono text-emerald-300">+{cEvent.amount}</span>
+                                          )}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              } else {
+                                moveSummary = (
+                                  <span className="italic text-slate-400 font-medium">
+                                    {move.move_type === 'PASS' ? 'Pass' : move.move_type === 'EXCHANGE' ? 'Exchange' : move.move_type}
+                                  </span>
+                                );
+                              }
+
+                              return (
+                                <div key={move.move_id || idx} className="space-y-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => { setCurrentStep(stepNumber); setIsPlaying(false); }}
+                                    data-move-step={stepNumber}
+                                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer ${
+                                      isActive
+                                        ? 'bg-gradient-to-r from-amber-500/25 to-amber-500/10 border border-amber-400/50 text-amber-200 font-bold shadow-[0_0_15px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/40'
+                                        : isFinalStep
+                                        ? 'bg-amber-500/10 hover:bg-amber-500/15 border border-amber-400/30 text-amber-200'
+                                        : 'bg-white/[0.03] hover:bg-white/[0.08] text-slate-300'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                                        #{stepNumber}
+                                      </span>
+                                      <div className="flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-200">
+                                        <span className="shrink-0">{move.player_name}:</span>
+                                        {moveSummary}
+                                      </div>
+                                      {isFinalStep && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider shrink-0 shadow-[0_0_8px_rgba(245,158,11,0.3)]">
+                                          <Crown className="w-2.5 h-2.5 text-amber-300 fill-amber-300/30" />
+                                          <span>WINNER</span>
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0 ml-1.5">
+                                      {moveClassVis && (
+                                        <span
+                                          className={`inline-flex h-4 min-w-[18px] px-1 items-center justify-center rounded text-[9px] font-mono font-black ${moveClassVis.dotBg}`}
+                                          title={move.analysis?.coach_tip_th}
+                                        >
+                                          {moveClassVis.symbol}
+                                        </span>
+                                      )}
+                                      <span className="font-mono text-[11px] font-bold text-emerald-400">
+                                        +{move.score_earned}
+                                      </span>
+                                    </div>
+                                  </button>
+
+                                  {reactiveCards.map((cEvent, cIdx) => {
+                                    const cardVis = getCardVisuals(cEvent.card);
+                                    const CardIcon = cardVis.Icon;
+                                    return (
+                                      <div
+                                        key={cIdx}
+                                        className="flex items-center gap-1.5 pl-6 pr-3 py-0.5 text-[10.5px] text-slate-400"
+                                      >
+                                        <span className="text-slate-500">↳</span>
+                                        <span className="font-medium text-slate-300 shrink-0">
+                                          {cEvent.player_name || 'Player'}:
+                                        </span>
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
+                                        >
+                                          <CardIcon className="w-2.5 h-2.5" />
+                                          <span>{cardVis.label}</span>
                                         </span>
                                       </div>
                                     );
                                   })}
                                 </div>
-                              </div>
-                            );
-                          })()}
+                              );
+                            })}
+                          </div>
                         </div>
-                      ) : (
-                        <div className="flex items-center justify-center py-2 text-xs text-slate-400 font-medium">
-                          <span>Initial Empty Board (Turn 0)</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 3. RUNNING SCOREBOARD */}
-                    <div className="p-3 rounded-2xl bg-black/40 border border-white/10 shrink-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
-                        <span>Standings at Step {currentStep}</span>
-                        {currentStep === replayData.moves.length && (
-                          <span className="text-[9px] font-extrabold text-amber-300 flex items-center gap-1">
-                            <Crown className="w-3 h-3 text-amber-300" />
-                            <span>FINAL RESULT</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {replayData.players.map((p) => {
-                          const score = currentRunningScores[p.id] ?? 0;
-                          const isFinalWinner =
-                            currentStep === replayData.moves.length &&
-                            (replayData.winner_id === p.id ||
-                              p.is_winner ||
-                              p.score === Math.max(...replayData.players.map((pl) => pl.score)));
-
-                          return (
-                            <div
-                              key={p.id}
-                              className={`flex items-center justify-between px-3 py-1.5 rounded-xl text-xs transition-colors ${
-                                isFinalWinner
-                                  ? 'bg-amber-500/20 border border-amber-400/40 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
-                                  : 'bg-white/5 border border-white/5 text-slate-300 shadow-inner'
-                              }`}
-                            >
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {isFinalWinner ? (
-                                  <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                ) : p.is_bot ? (
-                                  <Bot className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                ) : (
-                                  <User className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                                )}
-                                <span className="truncate text-slate-200 font-medium text-[11px]">
-                                  {p.display_name}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1 ml-1.5 shrink-0 font-mono">
-                                <span className="font-bold text-amber-300 text-xs">
-                                  {score} pts
-                                </span>
-                                {isFinalWinner && (
-                                  <span className="text-[8px] font-black px-1 py-0.2 rounded bg-amber-400/30 text-amber-200 border border-amber-400/50 uppercase">
-                                    WIN
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* 4. SCROLLABLE MOVE HISTORY LOG (CHESS NOTATION STYLE) */}
-                    <div className="flex flex-col min-h-0 space-y-1.5 shrink-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5 flex items-center justify-between">
-                        <span>Turn-by-Turn Notation</span>
-                        <span className="text-[9px] text-cyan-400 font-normal">Click step to inspect</span>
-                      </div>
-                      <div
-                        ref={moveLogScrollRef}
-                        className="max-h-60 sm:max-h-72 lg:max-h-80 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar"
-                      >
-                        {/* Turn 0 Item */}
-                        <button
-                          type="button"
-                          onClick={() => { setCurrentStep(0); setIsPlaying(false); }}
-                          data-move-step={0}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer ${
-                            currentStep === 0
-                              ? 'bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-bold shadow-[0_0_12px_rgba(6,182,212,0.25)]'
-                              : 'bg-white/[0.03] hover:bg-white/[0.08] text-slate-400'
-                          }`}
-                        >
-                          <span className="font-mono text-[10px] text-slate-500">#0</span>
-                          <span className="text-[11px] font-medium">Initial Board State</span>
-                          <span className="font-mono text-[10px] text-slate-500">0 pts</span>
-                        </button>
-
-                        {replayData.moves.map((move, idx) => {
-                          const stepNumber = idx + 1;
-                          const isActive = currentStep === stepNumber;
-                          const isFinalStep = idx === replayData.moves.length - 1;
-
-                          const allCards = normalizeCardDetails(move.card_details);
-                          // A card cast by someone other than this move's player (e.g. a reactive
-                          // SHIELD) is shown as its own "↳" sub-line instead of inline, so it's
-                          // attributed to its actual caster rather than implied to be this move's.
-                          const ownCards = allCards.filter((c) => !c.player_id || c.player_id === move.player_id);
-                          const reactiveCards = allCards.filter((c) => c.player_id && c.player_id !== move.player_id);
-
-                          let moveSummary: React.ReactNode;
-                          if (move.words_formed && move.words_formed.length > 0) {
-                            moveSummary = (
-                              <div className="inline-flex items-center gap-1.5 flex-wrap">
-                                <strong className="text-white font-mono font-bold">
-                                  {move.words_formed.map((w) => w.word).join(', ')}
-                                </strong>
-                                {ownCards.map((cEvent, cIdx) => {
-                                  const cardVis = getCardVisuals(cEvent.card);
-                                  const CardIcon = cardVis.Icon;
-                                  const cardUpper = cEvent.card.toUpperCase();
-                                  const isPlayerTarget = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
-                                  const isTileTarget = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
-
-                                  return (
-                                    <span
-                                      key={cIdx}
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
-                                    >
-                                      <CardIcon className="w-2.5 h-2.5" />
-                                      <span>{cardVis.label}</span>
-                                      {isPlayerTarget && cEvent.target_player_name && (
-                                        <span className="font-normal text-slate-300 opacity-90">➔ {cEvent.target_player_name}</span>
-                                      )}
-                                      {isTileTarget && cEvent.row !== undefined && cEvent.col !== undefined && (
-                                        <span className="font-mono text-cyan-300 opacity-90">({cEvent.row},{cEvent.col})</span>
-                                      )}
-                                      {cardUpper === 'HEAL' && cEvent.amount !== undefined && cEvent.amount > 0 && (
-                                        <span className="font-mono text-emerald-300">+{cEvent.amount}</span>
-                                      )}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            );
-                          } else if (ownCards.length > 0) {
-                            moveSummary = (
-                              <div className="inline-flex items-center gap-1.5 flex-wrap">
-                                <span className="italic text-slate-400 font-medium">
-                                  {move.move_type === 'PASS' ? 'Pass' : move.move_type === 'EXCHANGE' ? 'Exchange' : move.move_type}
-                                </span>
-                                {ownCards.map((cEvent, cIdx) => {
-                                  const cardVis = getCardVisuals(cEvent.card);
-                                  const CardIcon = cardVis.Icon;
-                                  const cardUpper = cEvent.card.toUpperCase();
-                                  const isPlayerTarget = cardUpper === 'DOUBLE_DAMAGE' || cardUpper === 'SPY_SWAP';
-                                  const isTileTarget = cardUpper === 'FREEZE_TILE' || cardUpper === 'DESTROY_TILE';
-
-                                  return (
-                                    <span
-                                      key={cIdx}
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
-                                    >
-                                      <CardIcon className="w-2.5 h-2.5" />
-                                      <span>{cardVis.label}</span>
-                                      {isPlayerTarget && cEvent.target_player_name && (
-                                        <span className="font-normal text-slate-300 opacity-90">➔ {cEvent.target_player_name}</span>
-                                      )}
-                                      {isTileTarget && cEvent.row !== undefined && cEvent.col !== undefined && (
-                                        <span className="font-mono text-cyan-300 opacity-90">({cEvent.row},{cEvent.col})</span>
-                                      )}
-                                      {cardUpper === 'HEAL' && cEvent.amount !== undefined && cEvent.amount > 0 && (
-                                        <span className="font-mono text-emerald-300">+{cEvent.amount}</span>
-                                      )}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            );
-                          } else {
-                            moveSummary = (
-                              <span className="italic text-slate-400 font-medium">
-                                {move.move_type === 'PASS' ? 'Pass' : move.move_type === 'EXCHANGE' ? 'Exchange' : move.move_type}
-                              </span>
-                            );
-                          }
-
-                          return (
-                            <div key={move.move_id || idx} className="space-y-0.5">
-                              <button
-                                type="button"
-                                onClick={() => { setCurrentStep(stepNumber); setIsPlaying(false); }}
-                                data-move-step={stepNumber}
-                                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer ${
-                                  isActive
-                                    ? 'bg-gradient-to-r from-amber-500/25 to-amber-500/10 border border-amber-400/50 text-amber-200 font-bold shadow-[0_0_15px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/40'
-                                    : isFinalStep
-                                    ? 'bg-amber-500/10 hover:bg-amber-500/15 border border-amber-400/30 text-amber-200'
-                                    : 'bg-white/[0.03] hover:bg-white/[0.08] text-slate-300'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-mono text-[10px] text-slate-500 shrink-0">
-                                    #{stepNumber}
-                                  </span>
-                                  <div className="flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-200">
-                                    <span className="shrink-0">{move.player_name}:</span>
-                                    {moveSummary}
-                                  </div>
-                                  {isFinalStep && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider shrink-0 shadow-[0_0_8px_rgba(245,158,11,0.3)]">
-                                      <Crown className="w-2.5 h-2.5 text-amber-300 fill-amber-300/30" />
-                                      <span>WINNER</span>
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="font-mono text-[11px] font-bold text-emerald-400 shrink-0 ml-1.5">
-                                  +{move.score_earned}
-                                </span>
-                              </button>
-
-                              {reactiveCards.map((cEvent, cIdx) => {
-                                const cardVis = getCardVisuals(cEvent.card);
-                                const CardIcon = cardVis.Icon;
-                                return (
-                                  <div
-                                    key={cIdx}
-                                    className="flex items-center gap-1.5 pl-6 pr-3 py-0.5 text-[10.5px] text-slate-400"
-                                  >
-                                    <span className="text-slate-500">↳</span>
-                                    <span className="font-medium text-slate-300 shrink-0">
-                                      {cEvent.player_name || 'Player'}:
-                                    </span>
-                                    <span
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${cardVis.bg} ${cardVis.border} ${cardVis.text}`}
-                                    >
-                                      <CardIcon className="w-2.5 h-2.5" />
-                                      <span>{cardVis.label}</span>
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                      </>
+                    )}
 
                   </div>
                 </>

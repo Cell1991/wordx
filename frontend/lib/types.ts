@@ -374,6 +374,92 @@ export interface MatchReplayCardDetails {
   description?: string;
 }
 
+export type MoveClassification =
+  | 'BRILLIANT'
+  | 'BEST'
+  | 'GREAT'
+  | 'GOOD'
+  | 'INACCURACY'
+  | 'MISTAKE'
+  | 'BLUNDER'
+  | 'TACTICAL';
+
+export interface MoveAnalysisAlternative {
+  word: string;
+  score: number;
+  direction: 'across' | 'down' | string;
+  tiles: MatchReplayPlacedTile[];
+}
+
+export interface MoveAnalysis {
+  step_number: number;
+  turn_number: number;
+  classification: MoveClassification;
+  symbol: string;
+  label: string;
+  accuracy: number;
+  actual_word: string | null;
+  actual_score: number;
+  best_word: string | null;
+  best_score: number;
+  best_direction: 'across' | 'down' | string | null;
+  best_tiles: MatchReplayPlacedTile[];
+  missed_points: number;
+  bonuses_hit: string[];
+  alternatives: MoveAnalysisAlternative[];
+  coach_tip_th: string;
+  coach_tip_en: string;
+}
+
+export interface PlayerAnalysisCounts {
+  BRILLIANT: number;
+  BEST: number;
+  GREAT: number;
+  GOOD: number;
+  INACCURACY: number;
+  MISTAKE: number;
+  BLUNDER: number;
+}
+
+export interface AnalysisKeyMoment {
+  step_number: number;
+  turn_number: number;
+  player_id: string;
+  player_name: string;
+  classification: MoveClassification;
+  symbol: string;
+  label: string;
+  actual_word: string | null;
+  actual_score: number;
+  move_type: string;
+  best_word: string;
+  best_score: number;
+  best_direction: string | null;
+  best_tiles: MatchReplayPlacedTile[];
+  missed_points: number;
+  bonuses_hit: string[];
+  coach_tip_th: string;
+  coach_tip_en: string;
+}
+
+export interface PlayerAnalysisSummary {
+  player_id: string;
+  display_name: string;
+  is_bot: boolean;
+  turns_analyzed: number;
+  accuracy: number;
+  total_actual_score: number;
+  total_optimal_score: number;
+  total_missed_points: number;
+  counts: PlayerAnalysisCounts;
+  top_missed: AnalysisKeyMoment[];
+}
+
+export interface MatchAnalysisSummary {
+  players: PlayerAnalysisSummary[];
+  key_moments: AnalysisKeyMoment[];
+}
+
 export interface MatchReplayMove {
   move_id: string;
   turn_number: number;
@@ -388,6 +474,7 @@ export interface MatchReplayMove {
   card_details?: MatchReplayCardDetails[] | MatchReplayCardDetails | null;
   running_scores: Record<string, number>;
   created_at: string | null;
+  analysis?: MoveAnalysis;
 }
 
 export interface MatchReplayResponse {
@@ -405,5 +492,7 @@ export interface MatchReplayResponse {
   moves: MatchReplayMove[];
   total_moves: number;
   final_board: Record<string, BoardCell>;
+  analysis?: MatchAnalysisSummary;
 }
+
 
